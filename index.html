@@ -451,7 +451,7 @@ const I18N={
   invite_user:"Invite a user", invite_hint:"Pick their role now. They get it the moment they sign in with that email — share the app link and ask them to sign in.",
   pending_invites:"Pending invitations ({n})", active_users:"Active users ({n})", you:"you",
   users_hint:"“No access” blocks a user. Audit managers also need clients assigned (Client list → Assign). You can't change your own role here (a safety guard).",
-  role_partner:"Partner (full admin)", role_finance:"Finance", role_office_admin:"Office admin (no financials)",
+  role_partner:"Partner (full admin)", role_finance:"Finance", role_office_admin:"Office admin (engagement fees, no totals)",
   role_manager:"Audit manager (own portfolio)", role_none:"No access",
   role_compliance:"Compliance staff (KYC, no financials)", role_compliance_officer:"Compliance officer (approves KYC/A&C)",
   role_partner_ne:"Partner — non-equity (own portfolio)", rs_partner_ne:"Partner (non-equity)",
@@ -565,7 +565,7 @@ const I18N={
   invite_user:"دعوة مستخدم", invite_hint:"اختر صلاحيته الآن. سيحصل عليها فور تسجيل الدخول بهذا البريد — شارك رابط التطبيق واطلب منه تسجيل الدخول.",
   pending_invites:"الدعوات المعلّقة ({n})", active_users:"المستخدمون النشطون ({n})", you:"أنت",
   users_hint:"«بدون صلاحية» يمنع المستخدم. مديرو التدقيق يحتاجون أيضاً إلى إسناد عملاء (قائمة العملاء ← إسناد). لا يمكنك تغيير صلاحيتك بنفسك (إجراء وقائي).",
-  role_partner:"شريك (صلاحيات كاملة)", role_finance:"المالية", role_office_admin:"إداري (بدون بيانات مالية)",
+  role_partner:"شريك (صلاحيات كاملة)", role_finance:"المالية", role_office_admin:"إداري (أتعاب الارتباطات فقط)",
   role_manager:"مدير تدقيق (محفظته فقط)", role_none:"بدون صلاحية",
   role_compliance:"موظف امتثال (KYC، بدون بيانات مالية)", role_compliance_officer:"مسؤول الامتثال (يعتمد KYC والقبول والاستمرار)",
   role_partner_ne:"شريك غير مساهم (محفظته فقط)", rs_partner_ne:"شريك (غير مساهم)",
@@ -600,6 +600,7 @@ let clientYearFilter=null; // null = current year default; 'all' = show every ye
 
 const CAP={
   seeFinancials:['partner','finance','manager','partner_ne'],
+  engFees:['partner','finance','manager','partner_ne','office_admin'], // fee on each engagement: office admins enter and review these, but still see no revenue totals or rankings
   seePortfolioDash:['partner','partner_ne'], // summary cards, client ranking, clients by manager (non-equity: own portfolio only) allClients:['partner','finance','office_admin','compliance','compliance_officer'],
   manageRates:['partner','finance'], manageUsers:['partner'], assignClients:['partner','office_admin'],
   editClients:['partner','finance','office_admin','compliance','compliance_officer'], addClients:['partner','finance','office_admin','compliance','compliance_officer'],
@@ -987,7 +988,7 @@ function renderClients(){
 }
 
 function renderEng(){
-  const el=$('engTable'); const fin=can('seeFinancials'); const q=searchTerm();
+  const el=$('engTable'); const fin=can('engFees'); const q=searchTerm();
   let list=data.engagements.map(e=>{const c=clientById(e.client_id)||{};return {e,c};})
     .filter(x=>!q||(x.c.name||'').toLowerCase().includes(q)||(x.e.service_line||'').toLowerCase().includes(q));
   if(fin) list.sort((a,b)=>toEGP(b.e)-toEGP(a.e));
@@ -1082,8 +1083,8 @@ function renderClient(){
      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
        <h3 style="margin:0">${t('open_engagements')}</h3>
        <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;font-weight:600">${t('l_view_year')} ${yearSel}</label>
-     </div>${engRows(openY,ccy,rate,fin)}</div>
-   ${closedY.length?`<div class="panel"><h3>${t('closed_engagements')}</h3>${engRows(closedY,ccy,rate,fin)}</div>`:''}`;
+     </div>${engRows(openY,ccy,rate,can('engFees'))}</div>
+   ${closedY.length?`<div class="panel"><h3>${t('closed_engagements')}</h3>${engRows(closedY,ccy,rate,can('engFees'))}</div>`:''}`;
   if(c.logo_file)fillLogo($('clientLogoImg'),c.logo_file);
 }
 function engRows(list,ccy,rate,fin){
@@ -1299,7 +1300,7 @@ function openEngModal(clientId,engId){
   const cur=$('eFileCurrent');
   if(e&&e.letter_file){cur.innerHTML=`📎 <a href="#" onclick="openLetter('${esc(e.letter_file)}');return false">${esc(e.letter_file_name||t('view_file'))}</a> · <a href="#" style="color:#c0392b" onclick="removeLetter('${e.id}','${esc(e.letter_file)}');return false">${t('remove_file')}</a>`;}
   else{cur.textContent=t('no_file');}
-  $('eRevWrap').classList.toggle('hidden',!can('seeFinancials'));
+  $('eRevWrap').classList.toggle('hidden',!can('engFees'));
   updateEngFx();
   $('ovEng').classList.add('show');
 }
@@ -1317,7 +1318,7 @@ async function saveEngagement(){
     due_date:isDeadlineService($('eService').value)?($('eDue').value||null):null, // deadlines only for audit-type work
     letter_signed:$('eLetter').value==='yes',letter_signed_date:$('eLetterDate').value||null,
     description:$('eDesc').value.trim()||null};
-  if(can('seeFinancials')) payload.revenue=parseFloat($('eRevenue').value)||0;
+  if(can('engFees')) payload.revenue=parseFloat($('eRevenue').value)||0;
   if(!payload.service_line||!payload.year){alert(t('a_eng_required'));return}
   const file=$('eFile').files&&$('eFile').files[0];
   const btn=$('btnSaveEng'); if(btn){btn.disabled=true; btn.textContent=t('saving');}
